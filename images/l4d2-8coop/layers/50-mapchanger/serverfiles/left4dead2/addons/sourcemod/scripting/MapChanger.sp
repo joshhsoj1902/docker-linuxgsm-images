@@ -1,4 +1,4 @@
-#define PLUGIN_VERSION "3.8.1"
+#define PLUGIN_VERSION "3.8.2"
 
 #pragma semicolon 1
 #pragma newdecls required
@@ -99,6 +99,7 @@ bool g_bUMHooked;
 bool g_bLateload;
 bool g_bDedicated;
 bool g_bFinaleVoteOpen;
+bool g_bPendingFinaleVote;
 bool g_bVipCoreLib;
 bool g_bEmptyMapCycleCustom;
 bool g_bMapStarted;
@@ -196,7 +197,7 @@ public void OnPluginStart()
 	g_hCvarNextMapOnCustom = CreateConVar(		"l4d_mapchanger_nextmap_on_custom", 	"3", 		"Which next campaign to use (on finale chapter of custom campaign)? (0 - next standard, 1 - random standard, 2 - next custom, 3 - random custom)", CVAR_FLAGS);
 	g_hCvarChapterList = CreateConVar(			"l4d_mapchanger_show_chapter_list", 	"1", 		"Show the list of chapters within campaign? (1 - Yes, 0 - No)", CVAR_FLAGS);
 	g_hCvarFinaleChangeType = CreateConVar(		"l4d_mapchanger_finale_change_type", 	"12", 		"0 - Don't change finale map (drop to lobby); 1 - instant on vehicle leaving; 2 - instant on finale win; 4 - Wait till credits screen appear; 8 - Wait till credits screen ends", CVAR_FLAGS);
-	g_hCvarFinaleVote = CreateConVar(			"l4d_mapchanger_finale_vote",			"1",		"After finale credits: open map vote menus instead of auto-changing (1 - Yes, 0 - No). Blocks lobby drop until a map is chosen.", CVAR_FLAGS);
+	g_hCvarFinaleVote = CreateConVar(			"l4d_mapchanger_finale_vote",			"1",		"After finale credits: leave post-credits limbo via changelevel, then open map vote menus (1 - Yes, 0 - No). Blocks lobby drop.", CVAR_FLAGS);
 	g_hCvarServerPrintInfo = CreateConVar(		"l4d_mapchanger_server_print_info", 	"1", 		"Print map change info to server console? (1 - Yes, 0 - No)", CVAR_FLAGS);
 	g_hCvarMapChangeNotifyTime = CreateConVar(	"l4d_mapchanger_mapchange_notify_time", "2", 		"Number of seconds to display notify message before the actual change map", CVAR_FLAGS);
 	
@@ -461,7 +462,9 @@ public Action OnDisconnectToLobby(UserMsg msg_id, BfRead hMsg, const int[] playe
 	{
 		// Block lobby kick first. Do not PrintToChat / DisplayMenu here — that
 		// throws "Could not send a usermessage" mid-hook and skips Plugin_Handled.
-		RequestFrame(Frame_OpenFinaleMapMenus);
+		// Also: after credits the client is stuck in limbo where !setup / !csm /
+		// SM menus do not work, so escape via changelevel on the next frame.
+		RequestFrame(Frame_EscapeFinaleForVote);
 		return Plugin_Handled;
 	}
 	if( g_hCvarFinaleChangeType.IntValue & FINALE_CHANGE_CREDITS_END )
@@ -472,9 +475,42 @@ public Action OnDisconnectToLobby(UserMsg msg_id, BfRead hMsg, const int[] playe
 	return Plugin_Continue;
 }
 
-void Frame_OpenFinaleMapMenus()
+void Frame_EscapeFinaleForVote()
 {
-	OpenFinaleMapMenus();
+	EscapeFinaleForVote();
+}
+
+void EscapeFinaleForVote()
+{
+	char sMapName[MAX_MAP_NAME];
+	sMapName[0] = 0;
+	
+	// Prefer chapter 1 of the campaign just finished (same campaign lobby).
+	GetFirstMap_Standard(g_sCurMap, sMapName, sizeof(sMapName));
+	if( sMapName[0] == 0 )
+	{
+		GetFirstMap_Custom(g_sCurMap, sMapName, sizeof(sMapName));
+	}
+	if( (sMapName[0] == 0 || StrEqual(sMapName, g_sCurMap, false) || !IsMapValidEx(sMapName))
+		&& !GetRandomFirstMap_Standard(sMapName, sizeof(sMapName)) )
+	{
+		if( g_aMapOrder.Length > 0 )
+		{
+			g_aMapOrder.GetString(0, sMapName, sizeof(sMapName));
+		}
+	}
+	
+	if( sMapName[0] == 0 || !IsMapValidEx(sMapName) )
+	{
+		PrintToServer("[MapChanger] Finale vote escape failed; opening menus on current map.");
+		OpenFinaleMapMenus(true);
+		return;
+	}
+	
+	g_bPendingFinaleVote = true;
+	PrintToServer("[MapChanger] Escaping post-credits limbo to %s for map vote", sMapName);
+	g_bMapStarted = false;
+	ForceChangeLevel(sMapName, "Finale vote lobby");
 }
 
 void ReadFileToArrayList(char[] sPath, ArrayList list)
@@ -547,6 +583,19 @@ public void OnMapStart()
 	g_bFinaleVoteOpen = false;
 	
 	g_bIsFinale = IsFinaleMap(g_sCurMap); // assume, database is already populated
+	
+	if( g_bPendingFinaleVote )
+	{
+		// Give clients a moment to finish loading before menus / !setup work again.
+		CreateTimer(6.0, Timer_OpenPendingFinaleVote, _, TIMER_FLAG_NO_MAPCHANGE);
+	}
+}
+
+Action Timer_OpenPendingFinaleVote(Handle timer)
+{
+	g_bPendingFinaleVote = false;
+	OpenFinaleMapMenus(true);
+	return Plugin_Stop;
 }
 
 public Action Timer_ChangeHostName(Handle timer)
@@ -2022,7 +2071,9 @@ void FinaleMapChange()
 {
 	if( g_hCvarFinaleVote.BoolValue )
 	{
-		OpenFinaleMapMenus();
+		// Credits crawl: SM menus/chat are unusable here. Wait for credits end
+		// (DisconnectToLobby) which escapes limbo then opens the vote.
+		PrintToServer("[MapChanger] Finale credits started; map vote after credits end.");
 		return;
 	}
 	GotoNextMap();
@@ -2039,7 +2090,7 @@ void OpenFinaleMapMenus(bool bForce = false)
 	iLastOpen = now;
 	g_bFinaleVoteOpen = true;
 	
-	PrintToChatAll("\x03[MapChanger]\x05 Campaign complete — vote for the next map!");
+	PrintToChatAll("\x03[MapChanger]\x05 Campaign complete — vote for the next map (!maps / !setup)!");
 	PrintCenterTextAll("Vote for the next campaign");
 	
 	for( int i = 1; i <= MaxClients; i++ )
