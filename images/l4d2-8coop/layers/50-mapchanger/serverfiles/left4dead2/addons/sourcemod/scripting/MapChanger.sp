@@ -1,4 +1,4 @@
-#define PLUGIN_VERSION "3.8.2"
+#define PLUGIN_VERSION "3.8.3"
 
 #pragma semicolon 1
 #pragma newdecls required
@@ -197,7 +197,7 @@ public void OnPluginStart()
 	g_hCvarNextMapOnCustom = CreateConVar(		"l4d_mapchanger_nextmap_on_custom", 	"3", 		"Which next campaign to use (on finale chapter of custom campaign)? (0 - next standard, 1 - random standard, 2 - next custom, 3 - random custom)", CVAR_FLAGS);
 	g_hCvarChapterList = CreateConVar(			"l4d_mapchanger_show_chapter_list", 	"1", 		"Show the list of chapters within campaign? (1 - Yes, 0 - No)", CVAR_FLAGS);
 	g_hCvarFinaleChangeType = CreateConVar(		"l4d_mapchanger_finale_change_type", 	"12", 		"0 - Don't change finale map (drop to lobby); 1 - instant on vehicle leaving; 2 - instant on finale win; 4 - Wait till credits screen appear; 8 - Wait till credits screen ends", CVAR_FLAGS);
-	g_hCvarFinaleVote = CreateConVar(			"l4d_mapchanger_finale_vote",			"1",		"After finale credits: leave post-credits limbo via changelevel, then open map vote menus (1 - Yes, 0 - No). Blocks lobby drop.", CVAR_FLAGS);
+	g_hCvarFinaleVote = CreateConVar(			"l4d_mapchanger_finale_vote",			"1",		"On rescue vehicle leave: open map vote while menus still work; after credits, escape limbo and reopen if needed (1/0).", CVAR_FLAGS);
 	g_hCvarServerPrintInfo = CreateConVar(		"l4d_mapchanger_server_print_info", 	"1", 		"Print map change info to server console? (1 - Yes, 0 - No)", CVAR_FLAGS);
 	g_hCvarMapChangeNotifyTime = CreateConVar(	"l4d_mapchanger_mapchange_notify_time", "2", 		"Number of seconds to display notify message before the actual change map", CVAR_FLAGS);
 	
@@ -412,7 +412,12 @@ public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
 
 public void Event_FinaleWin(Event event, const char[] name, bool dontBroadcast)
 {
-	if( g_hCvarFinaleChangeType.IntValue & FINALE_CHANGE_FINALE_WIN )
+	if( g_hCvarFinaleVote.BoolValue )
+	{
+		// Backup if vehicle_leaving was skipped on this finale.
+		RequestFrame(Frame_OpenFinaleMapMenusEarly);
+	}
+	else if( g_hCvarFinaleChangeType.IntValue & FINALE_CHANGE_FINALE_WIN )
 	{
 		FinaleMapChange();
 	}
@@ -424,7 +429,12 @@ public void Event_FinaleWin(Event event, const char[] name, bool dontBroadcast)
 
 public void Event_VehicleLeaving(Event event, const char[] name, bool dontBroadcast)
 {
-	if( g_hCvarFinaleChangeType.IntValue & FINALE_CHANGE_VEHICLE_LEAVE )
+	if( g_hCvarFinaleVote.BoolValue )
+	{
+		// Open while clients can still use SM menus — before credits lock the UI.
+		RequestFrame(Frame_OpenFinaleMapMenusEarly);
+	}
+	else if( g_hCvarFinaleChangeType.IntValue & FINALE_CHANGE_VEHICLE_LEAVE )
 	{
 		FinaleMapChange();
 	}
@@ -432,6 +442,11 @@ public void Event_VehicleLeaving(Event event, const char[] name, bool dontBroadc
 	{
 		HookUserMessageCredits();
 	}
+}
+
+void Frame_OpenFinaleMapMenusEarly()
+{
+	OpenFinaleMapMenus();
 }
 
 void HookUserMessageCredits()
@@ -482,6 +497,17 @@ void Frame_EscapeFinaleForVote()
 
 void EscapeFinaleForVote()
 {
+	// Already changeleveling (early vote accepted) or already escaping.
+	if( !g_bMapStarted || g_bPendingFinaleVote )
+	{
+		return;
+	}
+	// Let an in-progress yes/no map vote finish; it will changelevel on success.
+	if( g_bVoteInProgress )
+	{
+		return;
+	}
+	
 	char sMapName[MAX_MAP_NAME];
 	sMapName[0] = 0;
 	
@@ -1687,6 +1713,16 @@ void CheckVoteMap(int client, char[] map, bool bIsCustom)
 			Handler_PostVoteAction(true);
 			return;
 		}
+		
+		// Finale flow: skip the second yes/no vote. Those panels (and chat) die
+		// once credits lock the client; first valid pick changelevels immediately.
+		if( g_bFinaleVoteOpen )
+		{
+			strcopy(g_sVoteResult, sizeof(g_sVoteResult), map);
+			LogVoteAction(client, "[FINALE] Direct change to: %s", map);
+			Handler_PostVoteAction(true);
+			return;
+		}
 	
 		if( CanVote(client, bIsCustom) )
 		{
@@ -2090,8 +2126,8 @@ void OpenFinaleMapMenus(bool bForce = false)
 	iLastOpen = now;
 	g_bFinaleVoteOpen = true;
 	
-	PrintToChatAll("\x03[MapChanger]\x05 Campaign complete — vote for the next map (!maps / !setup)!");
-	PrintCenterTextAll("Vote for the next campaign");
+	PrintToChatAll("\x03[MapChanger]\x05 Campaign complete — vote now (!maps / !setup). Menus lock during credits!");
+	PrintCenterTextAll("Vote now — before credits lock menus");
 	
 	for( int i = 1; i <= MaxClients; i++ )
 	{
