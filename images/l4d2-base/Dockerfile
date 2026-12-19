@@ -1,4 +1,4 @@
-FROM hairyhenderson/gomplate:v5.3.1@sha256:9c73c3cacc598cc9d926c67c5548901a4a4ee2223d29a2dacc910a68a5dfd684 AS gomplate
+FROM hairyhenderson/gomplate:v5.3.2@sha256:c68d6d93b7c569ea1b8fdf6b62e6cb1e45c5c92f1ce733119af4265b734ae24d AS gomplate
 
 FROM gameservermanagers/gameserver:l4d2@sha256:dfb0239d8abe0928307bed4d3270a604431b9c73dd4024ab780661e1392699b7
 ARG IMAGE_DIR
