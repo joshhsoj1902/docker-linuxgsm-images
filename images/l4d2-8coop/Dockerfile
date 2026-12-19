@@ -53,7 +53,7 @@ RUN tar -zxvf package.tar.gz
 FROM bitnami/git@sha256:dc62f8644aed95ddf12f8142399e1dbdc76f14f42a744030f8c57824c607b3aa AS discord
 RUN git clone https://github.com/Mbk10201/Discord_loggerv2.git
 
-FROM gameservermanagers/gameserver:l4d2@sha256:dfb0239d8abe0928307bed4d3270a604431b9c73dd4024ab780661e1392699b7
+FROM gameservermanagers/gameserver:l4d2@sha256:540c9f79f551318b25c667e5c3d47dc98e92976834bd69ffa519c9575cf3e350
 ARG IMAGE_DIR
 
 # Insert pre/post install hook calls into the base image entrypoint.
