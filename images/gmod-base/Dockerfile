@@ -1,6 +1,6 @@
 FROM hairyhenderson/gomplate:v5.3.1@sha256:9c73c3cacc598cc9d926c67c5548901a4a4ee2223d29a2dacc910a68a5dfd684 AS gomplate
 
-FROM gameservermanagers/gameserver:gmod@sha256:23bcf0f68d21020c400a94f0716aec9ead71a11e980deda6d6373208d0dc4a21
+FROM gameservermanagers/gameserver:gmod@sha256:0526bf48c45cc5f8efc1625af40c4d2f68d78b129bfd97ef04fa3fe9696e5f95
 ARG IMAGE_DIR
 
 # Insert pre/post install hook calls into the base image entrypoint.
