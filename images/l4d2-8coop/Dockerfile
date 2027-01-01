@@ -18,16 +18,16 @@ ARG IMAGE_DIR
 ADD images/$IMAGE_DIR/l4dtools /
 
 # https://github.com/SilvDev/Left4DHooks
-FROM bitnami/git@sha256:2b1362dc07d060a51f514f8603d79fd7c92dae173b89df6823277e0075bc92d2 AS left4dhooks
+FROM bitnami/git@sha256:ba1a7c84d183f4bbefc3cf0b1ebb3ce808d57bdbcd2f82a3cbba9d00760d11a7 AS left4dhooks
 RUN git clone https://github.com/SilvDev/Left4DHooks.git
 
 # https://github.com/fbef0102/L4D1_2-Plugins/tree/master
 # l4d_both_fixUpgradePack used to live in the deleted L4D2-Plugins repo.
-FROM bitnami/git@sha256:2b1362dc07d060a51f514f8603d79fd7c92dae173b89df6823277e0075bc92d2 AS l4dplugins
+FROM bitnami/git@sha256:ba1a7c84d183f4bbefc3cf0b1ebb3ce808d57bdbcd2f82a3cbba9d00760d11a7 AS l4dplugins
 RUN git clone --depth 1 https://github.com/fbef0102/L4D1_2-Plugins.git
 
 # https://github.com/LuxLuma/Left-4-fix
-FROM bitnami/git@sha256:2b1362dc07d060a51f514f8603d79fd7c92dae173b89df6823277e0075bc92d2 AS left4fix
+FROM bitnami/git@sha256:ba1a7c84d183f4bbefc3cf0b1ebb3ce808d57bdbcd2f82a3cbba9d00760d11a7 AS left4fix
 RUN git clone https://github.com/LuxLuma/Left-4-fix.git
 
 # The git tree no longer commits the compiled plugin. Releases publish it.
@@ -50,7 +50,7 @@ ADD https://github.com/nosoop/SMExt-SourceScramble/releases/download/$SOURCESCRA
 RUN tar -zxvf package.tar.gz
 
 # Discord logger
-FROM bitnami/git@sha256:2b1362dc07d060a51f514f8603d79fd7c92dae173b89df6823277e0075bc92d2 AS discord
+FROM bitnami/git@sha256:ba1a7c84d183f4bbefc3cf0b1ebb3ce808d57bdbcd2f82a3cbba9d00760d11a7 AS discord
 RUN git clone https://github.com/Mbk10201/Discord_loggerv2.git
 
 FROM gameservermanagers/gameserver:l4d2@sha256:1be0d16fdacbbe64866a015fc6632489f800d9b11e437ef58394fd4991e71207
